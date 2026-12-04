@@ -28,8 +28,8 @@ class ExtractedActionItem(BaseModel):
 
 class MeetingExtraction(BaseModel):
     summary: str
-    decisions: list[str] = []
-    action_items: list[ExtractedActionItem] = []
+    decisions: list[str]
+    action_items: list[ExtractedActionItem]
 
 
 # ---------- Instructions for the AI ----------
@@ -81,6 +81,7 @@ def extract(transcript_text: str, meeting_date: Optional[date], retries: int = 2
             response_format={"type": "json_object"},
         )
         text = response.choices[0].message.content
+        print("[extractor] AI reply:", text[:800])        
         try:
             return MeetingExtraction.model_validate_json(text)   # check the format
         except ValidationError as e:
