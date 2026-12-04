@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Optional
 from sqlmodel import SQLModel, Field
 
@@ -10,18 +10,17 @@ class Meeting(SQLModel, table=True):
     title: str
     meeting_date: Optional[date] = None
     audio_file: str = ""
-    # Where the meeting is in processing:
-    # uploaded → transcribing → extracting → done   (or failed)
+    # uploaded → transcribing → extracting → done   (or failed / queued)
     status: str = "uploaded"
-    transcript_json: Optional[str] = None   # Whisper segments with timestamps (Step 7)
-    summary: Optional[str] = None           # filled by Qwen (Step 7)
-    error: Optional[str] = None             # if processing fails, we save why
-    created_at: datetime = Field(default_factory=datetime.now)
+    transcript_json: Optional[str] = None
+    summary: Optional[str] = None
+    error: Optional[str] = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 class ActionItem(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
-    meeting_id: int = Field(foreign_key="meeting.id", index=True)   # ← links to Meeting
+    meeting_id: int = Field(foreign_key="meeting.id", index=True)
     task: str
     owner: Optional[str] = None
     deadline: Optional[str] = None
@@ -38,7 +37,6 @@ class Decision(SQLModel, table=True):
 # ---------- INPUT FORMATS FOR THE API (no table=True) ----------
 
 class ActionItemCreate(SQLModel):
-    """What the user sends to add a task by hand."""
     task: str
     owner: Optional[str] = None
     deadline: Optional[str] = None
@@ -46,8 +44,6 @@ class ActionItemCreate(SQLModel):
 
 
 class ActionItemUpdate(SQLModel):
-    """What the user sends to change a task. Every field is optional:
-    send only what you want to change, e.g. {"status": "done"}."""
     task: Optional[str] = None
     owner: Optional[str] = None
     deadline: Optional[str] = None

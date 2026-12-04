@@ -4,19 +4,19 @@ from datetime import date
 from pathlib import Path
 from typing import Optional
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, UploadFile
 from sqlmodel import Session, select
 
 from . import config
 from .database import create_db_and_tables, get_session
 from .models import ActionItem, ActionItemCreate, ActionItemUpdate, Decision, Meeting
+from .services.pipeline import process_meeting
 
 ALLOWED_EXTENSIONS = {".mp3", ".m4a", ".wav", ".ogg", ".webm", ".mp4"}
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Runs once when the server starts
     create_db_and_tables()
     yield
 
@@ -36,33 +36,58 @@ def health():
 
 @app.post("/api/meetings")
 def upload_meeting(
+    background_tasks: BackgroundTasks,
     title: str = Form(...),
     meeting_date: Optional[date] = Form(None),
     file: UploadFile = File(...),
     session: Session = Depends(get_session),
 ):
-    """Upload a recording: save the file + create a meeting row."""
+    """Upload a recording. Returns immediately; AI processing runs in the background."""
     ext = Path(file.filename).suffix.lower()
     if ext not in ALLOWED_EXTENSIONS:
         raise HTTPException(status_code=400, detail=f"Unsupported file type: {ext}")
 
-    # 1. Create the row first, so the database gives us an id
     meeting = Meeting(title=title, meeting_date=meeting_date)
     session.add(meeting)
     session.commit()
-    session.refresh(meeting)          # now meeting.id has a value
+    session.refresh(meeting)
 
-    # 2. Save the file with a safe name, e.g. meeting_1.m4a
     save_path = config.UPLOAD_DIR / f"meeting_{meeting.id}{ext}"
     with save_path.open("wb") as f:
         shutil.copyfileobj(file.file, f)
 
-    # 3. Remember the file name in the row
     meeting.audio_file = save_path.name
     session.add(meeting)
     session.commit()
     session.refresh(meeting)
+
+    # Start the AI pipeline AFTER the response is sent
+    background_tasks.add_task(process_meeting, meeting.id)
     return meeting
+
+
+@app.post("/api/meetings/{meeting_id}/reprocess")
+def reprocess_meeting(
+    meeting_id: int,
+    background_tasks: BackgroundTasks,
+    retranscribe: bool = False,
+    session: Session = Depends(get_session),
+):
+    """Run the AI again (e.g. after a failure, or after switching models).
+    retranscribe=true also re-runs Whisper; otherwise the saved transcript is reused."""
+    meeting = session.get(Meeting, meeting_id)
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+
+    if retranscribe:
+        meeting.transcript_json = None
+    meeting.status = "queued"
+    meeting.error = None
+    session.add(meeting)
+    session.commit()
+
+    background_tasks.add_task(process_meeting, meeting_id)
+    return {"message": "Reprocessing started", "meeting_id": meeting_id}
 
 
 @app.get("/api/meetings")
@@ -117,7 +142,7 @@ def update_action_item(item_id: int, data: ActionItemUpdate, session: Session = 
     if not item:
         raise HTTPException(status_code=404, detail="Action item not found")
 
-    changes = data.model_dump(exclude_unset=True)   # only the fields the user actually sent
+    changes = data.model_dump(exclude_unset=True)
     item.sqlmodel_update(changes)
     session.add(item)
     session.commit()
