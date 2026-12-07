@@ -18,3 +18,5 @@ DATABASE_URL = os.getenv("DATABASE_URL", f"sqlite:///{DATA_DIR / 'app.db'}")
 LLM_BASE_URL = os.getenv("LLM_BASE_URL", "http://localhost:11434/v1")
 LLM_MODEL = os.getenv("LLM_MODEL", "qwen2.5:7b")
 WHISPER_MODEL_PATH = os.getenv("WHISPER_MODEL_PATH", str(ROOT_DIR / "models" / "whisper-small"))
+EMBED_MODEL = os.getenv("EMBED_MODEL", "nomic-embed-text")
+CHROMA_DIR = DATA_DIR / "chroma"

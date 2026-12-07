@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 from .. import config
 from ..database import engine
 from ..models import ActionItem, Decision, Meeting
-from . import extractor, transcriber
+from . import extractor,indexer, transcriber
 
 # Only ONE meeting is processed at a time (the CPU can't do several AI jobs well)
 _pipeline_lock = threading.Lock()
@@ -66,7 +66,13 @@ def process_meeting(meeting_id: int):
                 for text in result.decisions:
                     session.add(Decision(meeting_id=meeting_id, text=text))
 
-                _set_status(session, meeting, "done")     # this commit saves everything above
+                                # ---- 4. Index for search (RAG) ----
+                _set_status(session, meeting, "indexing")   # this commit saves the AI results above
+                start = time.time()
+                n_chunks = indexer.index_meeting(meeting.id, meeting.title, meeting.meeting_date, segments)
+                print(f"[pipeline] indexed {n_chunks} chunks in {time.time() - start:.0f}s")
+
+                _set_status(session, meeting, "done")
 
             except Exception as e:
                 traceback.print_exc()                      # full error in the terminal, for you

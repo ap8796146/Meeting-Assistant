@@ -1,4 +1,5 @@
 import shutil
+import json
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
@@ -10,6 +11,7 @@ from sqlmodel import Session, select
 from . import config
 from .database import create_db_and_tables, get_session
 from .models import ActionItem, ActionItemCreate, ActionItemUpdate, Decision, Meeting
+from .services import indexer
 from .services.pipeline import process_meeting
 
 ALLOWED_EXTENSIONS = {".mp3", ".m4a", ".wav", ".ogg", ".webm", ".mp4"}
@@ -28,10 +30,13 @@ app = FastAPI(title="Offline Meeting Assistant", lifespan=lifespan)
 
 @app.get("/api/health")
 def health():
-    """Quick check that the server is alive and which AI model it's set to use."""
-    return {"status": "ok", "llm_model": config.LLM_MODEL}
-
-
+    """Quick check that the server is alive, which AI model it uses, and how much is indexed."""
+    return {
+        "status": "ok",
+        "llm_model": config.LLM_MODEL,
+        "embed_model": config.EMBED_MODEL,
+        "indexed_chunks": indexer.collection.count(),
+    }
 # ---------- Meetings ----------
 
 @app.post("/api/meetings")
@@ -148,3 +153,20 @@ def update_action_item(item_id: int, data: ActionItemUpdate, session: Session = 
     session.commit()
     session.refresh(item)
     return item
+# ---------- Search (RAG) ----------
+
+@app.get("/api/search")
+def search_meetings(q: str, meeting_id: Optional[int] = None, k: int = 5):
+    """Meaning-search across all meetings (or one meeting). Example: /api/search?q=budget"""
+    return indexer.search(q, k=k, meeting_id=meeting_id)
+
+
+@app.post("/api/reindex-all")
+def reindex_all(session: Session = Depends(get_session)):
+    """Index every meeting that already has a transcript (e.g. meetings processed before Step 9)."""
+    meetings = session.exec(select(Meeting).where(Meeting.transcript_json.is_not(None))).all()
+    chunks_per_meeting = {}
+    for m in meetings:
+        segments = json.loads(m.transcript_json)
+        chunks_per_meeting[m.id] = indexer.index_meeting(m.id, m.title, m.meeting_date, segments)
+    return {"indexed_meetings": len(chunks_per_meeting), "chunks_per_meeting": chunks_per_meeting}
