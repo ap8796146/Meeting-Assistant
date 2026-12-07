@@ -49,3 +49,9 @@ class ActionItemUpdate(SQLModel):
     deadline: Optional[str] = None
     priority: Optional[str] = None
     status: Optional[str] = None
+
+class AskRequest(SQLModel):
+    """What the user sends to /api/ask."""
+    question: str
+    meeting_id: Optional[int] = None   # optional: search only inside one meeting
+    k: int = 5                         # how many chunks to look at

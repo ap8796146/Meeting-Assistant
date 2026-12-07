@@ -1,3 +1,4 @@
+from openai import APIConnectionError
 import shutil
 import json
 from contextlib import asynccontextmanager
@@ -10,8 +11,8 @@ from sqlmodel import Session, select
 
 from . import config
 from .database import create_db_and_tables, get_session
-from .models import ActionItem, ActionItemCreate, ActionItemUpdate, Decision, Meeting
-from .services import indexer
+from .models import ActionItem, ActionItemCreate, ActionItemUpdate, AskRequest, Decision, Meeting
+from .services import answerer, indexer
 from .services.pipeline import process_meeting
 
 ALLOWED_EXTENSIONS = {".mp3", ".m4a", ".wav", ".ogg", ".webm", ".mp4"}
@@ -170,3 +171,20 @@ def reindex_all(session: Session = Depends(get_session)):
         segments = json.loads(m.transcript_json)
         chunks_per_meeting[m.id] = indexer.index_meeting(m.id, m.title, m.meeting_date, segments)
     return {"indexed_meetings": len(chunks_per_meeting), "chunks_per_meeting": chunks_per_meeting}
+
+
+# ---------- Ask (RAG answers) ----------
+
+@app.post("/api/ask")
+def ask_question(data: AskRequest):
+    """Ask a question about your meetings. The answer comes with numbered sources (meeting + time)."""
+    if not data.question.strip():
+        raise HTTPException(status_code=400, detail="Question is empty")
+    try:
+        return answerer.ask(data.question, meeting_id=data.meeting_id, k=data.k)
+    except APIConnectionError:
+        # Ollama is off → a clear message instead of a confusing 500 error
+        raise HTTPException(
+            status_code=503,
+            detail="AI engine (Ollama) is not running. Start it with: sudo systemctl start ollama",
+        )

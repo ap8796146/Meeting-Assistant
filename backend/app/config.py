@@ -20,3 +20,4 @@ LLM_MODEL = os.getenv("LLM_MODEL", "qwen2.5:7b")
 WHISPER_MODEL_PATH = os.getenv("WHISPER_MODEL_PATH", str(ROOT_DIR / "models" / "whisper-small"))
 EMBED_MODEL = os.getenv("EMBED_MODEL", "nomic-embed-text")
 CHROMA_DIR = DATA_DIR / "chroma"
+RAG_MIN_SCORE = float(os.getenv("RAG_MIN_SCORE", "0.50"))
