@@ -102,6 +102,7 @@ Open http://localhost:5173, press **Ctrl+0** (100 % zoom), and open DevTools (F1
 | W4 | Whole meeting · one meeting | any question, e.g. "Who is working on what?" | Always the violet badge (full transcript used) | ☐ |
 | W5 | Search · one meeting | "Summarize this meeting" | Forced search: source cards, no violet badge | ☐ |
 | W6 | Auto · All meetings | "What was the cricket match score?" | Not-found bubble, fast (search mode) | ☐ |
+| W6b | Auto · **one** meeting | a broad question with no keyword, e.g. "How did it end?" (or one the search can't match) | Search finds nothing → falls back to the violet "Based on the full meeting" answer instead of the not-found bubble (slower) | ☐ |
 | W7 | Terminal | `curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8080/api/ask -H 'Content-Type: application/json' -d '{"question":"x","mode":"banana"}'` | **422** | ☐ |
 | W8 | — | Note W1's answer time | ~30–90 s for a 10-minute meeting on CPU | ☐ |
 

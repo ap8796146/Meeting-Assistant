@@ -176,4 +176,12 @@ def ask(question: str, meeting_id: Optional[int] = None, k: int = 5, mode: str =
     start = time.time()
     if mode == "whole" or (mode == "auto" and wants_whole_meeting(question)):
         return ask_whole(question, meeting_id, start)
-    return ask_search(question, meeting_id, k, start)
+
+    result = ask_search(question, meeting_id, k, start)
+
+    # Search found nothing, but ONE meeting is selected → read that whole meeting
+    # instead of giving up (handles broad questions the keyword router missed,
+    # and an empty/out-of-date search index).
+    if not result["found"] and meeting_id is not None and mode == "auto":
+        return ask_whole(question, meeting_id, start)
+    return result

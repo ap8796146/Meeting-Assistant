@@ -52,7 +52,7 @@ done
 # ---------------------------------------------------------------- 1b. spec text
 section "1b. Code identical to the spec's complete code (Parts A, B and C)"
 SPEC="${SPEC:-$HOME/Downloads/meeting-assistant-frontend-spec (3).md}"
-CHANGE="${CHANGE:-$HOME/Downloads/meeting-assistant-whole-meeting-mode.md}"   # later change spec
+CHANGE="${CHANGE:-$HOME/Downloads/meeting-assistant-whole-meeting-mode (1).md}"   # later change spec
 SUPERSEDED=""
 [ -f "$CHANGE" ] && SUPERSEDED="$(python3 -I scripts/compare_change.py "$CHANGE" --list | tr '\n' ' ')"
 if [ -f "$SPEC" ]; then
