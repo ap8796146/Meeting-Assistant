@@ -89,6 +89,22 @@ Open http://localhost:5173, press **Ctrl+0** (100 % zoom), and open DevTools (F1
 | C14 | "Clear" button (only visible when there are messages) | Conversation empties, chips are back; the button is disabled while waiting | ☐ |
 | C15 | Switch to another tab and back | Conversation is gone (expected, spec says "fine for now") | ☐ |
 
+> After the whole-meeting change: the chips are now *Summarize this meeting / What was the conclusion? / What problems were discussed? / Who is working on what?*, the thinking text says "10–60 seconds", and in C2/C3 the first two chips go to whole-meeting mode.
+
+## Whole-meeting answer mode (change spec `meeting-assistant-whole-meeting-mode.md` §1.7)
+
+| # | Ask tab settings | Question | Expected | ✔ |
+|---|---|---|---|---|
+| W0 | Open **Ask** | — | Header shows **"Answer from"** with Auto / Whole meeting / Search (Auto selected), then "Search in" | ☐ |
+| W1 | Auto · one meeting | "make a conclusion of this meeting" | Violet badge **"Based on the full meeting: <title>"**; bullets about how the meeting **ended**, with `(mm:ss)` times; "Answered in Ns" with **no** "sources searched" and **no** source cards | ☐ |
+| W2 | Auto · All meetings | "What was the conclusion?" | Whole-meeting answer; badge says **"All meetings"** | ☐ |
+| W3 | Auto · any | "What is wrong with the authentication?" | Normal search answer: `[1]` badges + source cards (unchanged) | ☐ |
+| W4 | Whole meeting · one meeting | any question, e.g. "Who is working on what?" | Always the violet badge (full transcript used) | ☐ |
+| W5 | Search · one meeting | "Summarize this meeting" | Forced search: source cards, no violet badge | ☐ |
+| W6 | Auto · All meetings | "What was the cricket match score?" | Not-found bubble, fast (search mode) | ☐ |
+| W7 | Terminal | `curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8080/api/ask -H 'Content-Type: application/json' -d '{"question":"x","mode":"banana"}'` | **422** | ☐ |
+| W8 | — | Note W1's answer time | ~30–90 s for a 10-minute meeting on CPU | ☐ |
+
 ## Offline check (spec rule 1)
 
 | # | Do this | Expected | ✔ |

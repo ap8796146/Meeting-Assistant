@@ -1,0 +1,52 @@
+name: meeting-assistant
+
+services:
+  # ---------- AI engine ----------
+  ollama:
+    # Pinned to the same version as the laptop's Ollama (0.40.19): the models folder is
+    # mounted read-only, so a newer version must not need to migrate its format.
+    image: ollama/ollama:0.40.19
+    restart: unless-stopped
+    environment:
+      OLLAMA_NOPRUNE: "1"            # don't try to clean up models (they are mounted read-only)
+    volumes:
+      # Reuse the models you already downloaded on this laptop (no 5 GB re-download).
+      # Includes qwen2.5:7b, nomic-embed-text and your custom meeting-qwen.
+      - /usr/share/ollama/.ollama/models:/root/.ollama/models:ro
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+
+  # ---------- FastAPI + Whisper + SQLite + Chroma ----------
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    environment:
+      LLM_BASE_URL: http://ollama:11434/v1          # service name, NOT localhost
+      LLM_MODEL: ${LLM_MODEL:-meeting-qwen}          # read from .env → swap models here
+      EMBED_MODEL: ${EMBED_MODEL:-nomic-embed-text}
+      WHISPER_MODEL_PATH: /app/models/whisper-small
+      RAG_MIN_SCORE: ${RAG_MIN_SCORE:-0.50}
+    volumes:
+      - ./data:/app/data                             # DB, uploads, Chroma survive restarts
+      - ./models:/app/models:ro                      # Whisper model from the laptop
+    depends_on:
+      ollama:
+        condition: service_healthy
+
+  # ---------- React app served by nginx ----------
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    ports:
+      - "8080:80"                                    # open http://localhost:8080
+    depends_on:
+      - backend
+
+# Option B (fresh machine, see Step 12.9): replace the ollama volume above with
+#   - ollama_data:/root/.ollama
+# and uncomment:
+# volumes:
+#   ollama_data:

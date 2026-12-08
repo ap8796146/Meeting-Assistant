@@ -3,6 +3,7 @@
 Usage:
   python3 frontend/scripts/compare_spec.py "<spec.md>"            # compare, exit 1 if anything differs
   python3 frontend/scripts/compare_spec.py "<spec.md>" --write C  # (re)write Part C files from the spec
+Env SUPERSEDED="file1 file2": files a later change spec replaced; skipped here (compare_change.py checks them).
 """
 import difflib
 import os
@@ -29,6 +30,7 @@ REPLACED_LATER = {
     ("A10", "AskPage.tsx"),                                 # placeholder → C4
 }
 PARTIAL = {"index.html", "tsconfig.app.json", "tsconfig.json"}  # spec shows only a snippet
+SUPERSEDED = set(os.environ.get("SUPERSEDED", "").split())
 
 sections = [(m.start(), m.group(1)) for m in re.finditer(r"^## ([ABC]\d+)\.", spec, re.M)]
 # A heading (## or ###) naming a file in backticks, then (after optional text lines) its code block
@@ -66,6 +68,9 @@ for m in block.finditer(spec):
         print(f"  wrote {path}")
         continue
 
+    if path in SUPERSEDED and not write_part:
+        print(f"  SKIP {path} (changed by a later change spec)")
+        continue
     if not os.path.exists(path):
         print(f"  MISSING {path}")
         diff += 1

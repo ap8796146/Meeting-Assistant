@@ -83,10 +83,15 @@ export interface AskSource {
   text: string
 }
 
+export type AskMode = 'search' | 'whole_meeting'          // what the backend used
+export type AskModeOption = 'auto' | 'search' | 'whole'   // what the user can choose
+
 export interface AskResponse {
   question: string
   found: boolean
   answer: string
+  mode: AskMode
+  scope_title: string | null
   sources: AskSource[]
   seconds: number
 }

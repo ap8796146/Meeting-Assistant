@@ -181,7 +181,7 @@ def ask_question(data: AskRequest):
     if not data.question.strip():
         raise HTTPException(status_code=400, detail="Question is empty")
     try:
-        return answerer.ask(data.question, meeting_id=data.meeting_id, k=data.k)
+        return answerer.ask(data.question, meeting_id=data.meeting_id, k=data.k, mode=data.mode)
     except APIConnectionError:
         # Ollama is off → a clear message instead of a confusing 500 error
         raise HTTPException(

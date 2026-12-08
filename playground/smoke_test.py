@@ -1,10 +1,11 @@
 import json
+import os
 import sys
 import time
 
 import requests
 
-API = "http://127.0.0.1:8000/api"
+API = os.getenv("API_URL", "http://127.0.0.1:8000/api")
 
 # Usage: python playground/smoke_test.py <audio file> "<title>"
 audio_path = sys.argv[1]

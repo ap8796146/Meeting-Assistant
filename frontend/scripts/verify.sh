@@ -52,10 +52,19 @@ done
 # ---------------------------------------------------------------- 1b. spec text
 section "1b. Code identical to the spec's complete code (Parts A, B and C)"
 SPEC="${SPEC:-$HOME/Downloads/meeting-assistant-frontend-spec (3).md}"
+CHANGE="${CHANGE:-$HOME/Downloads/meeting-assistant-whole-meeting-mode.md}"   # later change spec
+SUPERSEDED=""
+[ -f "$CHANGE" ] && SUPERSEDED="$(python3 -I scripts/compare_change.py "$CHANGE" --list | tr '\n' ' ')"
 if [ -f "$SPEC" ]; then
-  if python3 -I scripts/compare_spec.py "$SPEC"; then ok "every spec code block matches the project file"; else bad "files differ from the spec (diff above)"; fi
+  if SUPERSEDED="$SUPERSEDED" python3 -I scripts/compare_spec.py "$SPEC"; then ok "every spec code block matches the project file"; else bad "files differ from the spec (diff above)"; fi
 else
   skip "spec not found at $SPEC (run with SPEC=/path/to/spec.md)"
+fi
+section "1c. Change spec applied (whole-meeting answer mode, backend + frontend)"
+if [ -f "$CHANGE" ]; then
+  if python3 -I scripts/compare_change.py "$CHANGE"; then ok "every change-spec block is applied"; else bad "change spec not fully applied (see above)"; fi
+else
+  skip "change spec not found at $CHANGE (run with CHANGE=/path/to/change.md)"
 fi
 
 # ---------------------------------------------------------------- 2. config

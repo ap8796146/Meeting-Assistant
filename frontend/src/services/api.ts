@@ -4,6 +4,7 @@ import type {
   ActionItemCreate,
   ActionItemFilters,
   ActionItemUpdate,
+  AskModeOption,
   AskResponse,
   Health,
   Meeting,
@@ -41,9 +42,9 @@ export const api = {
     request<ActionItem>(`/action-items/${id}`, { method: 'PATCH', ...jsonBody(changes) }),
 
   // ---------- Ask ----------
-  ask: (question: string, meetingId: number | null = null) =>
+  ask: (question: string, meetingId: number | null = null, mode: AskModeOption = 'auto') =>
     request<AskResponse>('/ask', {
       method: 'POST',
-      ...jsonBody({ question, meeting_id: meetingId, k: ASK_TOP_K }),
+      ...jsonBody({ question, meeting_id: meetingId, k: ASK_TOP_K, mode }),
     }),
 }

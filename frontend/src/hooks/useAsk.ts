@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react'
 import { api } from '@/services/api'
+import type { AskModeOption } from '@/types/api'
 import type { ChatMessage } from '@/types/chat'
 import { getErrorMessage } from '@/utils/errors'
 import { nextId } from '@/utils/id'
@@ -8,7 +9,7 @@ export function useAsk() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [busy, setBusy] = useState(false)
 
-  const ask = useCallback(async (question: string, meetingId: number | null) => {
+  const ask = useCallback(async (question: string, meetingId: number | null, mode: AskModeOption) => {
     const text = question.trim()
     if (!text) return
 
@@ -24,7 +25,7 @@ export function useAsk() {
 
     try {
       // 2. Ask the backend (search → Qwen → answer with sources)
-      const response = await api.ask(text, meetingId)
+      const response = await api.ask(text, meetingId, mode)
       setMessages((current) =>
         current.map((m) => (m.id === replyId ? { ...m, text: response.answer, response, pending: false } : m)),
       )

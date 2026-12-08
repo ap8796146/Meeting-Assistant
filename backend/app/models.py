@@ -1,5 +1,5 @@
 from datetime import date, datetime, timezone
-from typing import Optional
+from typing import Literal, Optional
 from sqlmodel import SQLModel, Field
 
 
@@ -53,5 +53,7 @@ class ActionItemUpdate(SQLModel):
 class AskRequest(SQLModel):
     """What the user sends to /api/ask."""
     question: str
-    meeting_id: Optional[int] = None   # optional: search only inside one meeting
+    meeting_id: Optional[int] = None
+    k: int = 5
+    mode: Literal["auto", "search", "whole"] = "auto"
     k: int = 5                         # how many chunks to look at
