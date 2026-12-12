@@ -5,11 +5,14 @@ import type {
   ActionItemFilters,
   ActionItemUpdate,
   AskModeOption,
+  ChatTurn,
   AskResponse,
   Health,
   Meeting,
   MeetingDetail,
 } from '@/types/api'
+import type { ApplyResponse, ChatDocument, DocAction, DocAskResponse } from '@/types/documents'
+import type { Benchmark, ModelInfo, ModelStats } from '@/types/model'
 import { toQueryString } from '@/utils/query'
 import { jsonBody, request } from './http'
 
@@ -42,9 +45,38 @@ export const api = {
     request<ActionItem>(`/action-items/${id}`, { method: 'PATCH', ...jsonBody(changes) }),
 
   // ---------- Ask ----------
-  ask: (question: string, meetingId: number | null = null, mode: AskModeOption = 'auto') =>
+  ask: (
+    question: string,
+    meetingId: number | null = null,
+    mode: AskModeOption = 'auto',
+    history: ChatTurn[] = [],
+  ) =>
     request<AskResponse>('/ask', {
       method: 'POST',
-      ...jsonBody({ question, meeting_id: meetingId, k: ASK_TOP_K, mode }),
+      ...jsonBody({ question, meeting_id: meetingId, k: ASK_TOP_K, mode, history }),
     }),
+
+  // ---------- Model dashboard ----------
+  modelInfo: () => request<ModelInfo>('/model'),
+
+  modelStats: () => request<ModelStats>('/model/stats'),
+
+  runBenchmark: () => request<Benchmark>('/model/benchmark', { method: 'POST' }),
+
+  // ---------- Documents attached in the chat ----------
+  uploadDocument: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<ChatDocument>('/documents', { method: 'POST', body: form })
+  },
+
+  askDocument: (
+    docId: string,
+    body: { question: string; meeting_id: number | null; action: DocAction; history: ChatTurn[] },
+  ) => request<DocAskResponse>(`/documents/${docId}/ask`, { method: 'POST', ...jsonBody(body) }),
+
+  applyDocumentChanges: (docId: string, changeIds: string[]) =>
+    request<ApplyResponse>(`/documents/${docId}/apply`, { method: 'POST', ...jsonBody({ change_ids: changeIds }) }),
+
+  deleteDocument: (docId: string) => request<{ deleted: boolean }>(`/documents/${docId}`, { method: 'DELETE' }),
 }

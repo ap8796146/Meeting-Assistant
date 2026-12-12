@@ -32,6 +32,8 @@ services:
     volumes:
       - ./data:/app/data                             # DB, uploads, Chroma survive restarts
       - ./models:/app/models:ro                      # Whisper model from the laptop
+    ports:
+      - "127.0.0.1:8000:8000"                        # for npm run dev (Vite proxy); this laptop only
     depends_on:
       ollama:
         condition: service_healthy

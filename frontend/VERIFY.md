@@ -7,13 +7,10 @@ Two steps:
 ## Before you start
 
 ```bash
-# terminal 1: backend (your usual command), port 8000
-# terminal 2: Ollama must be running for processing and Ask
-sudo systemctl start ollama
-# terminal 3: frontend
+# One command: Ollama + backend in Docker, Vite (hot reload) on :8080
 cd ~/meeting-assistant/frontend && npm run dev
 ```
-Open http://localhost:5173, press **Ctrl+0** (100 % zoom), and open DevTools (F12) with the **Console** and **Network** tabs.
+Open http://localhost:8080, press **Ctrl+0** (100 % zoom), and open DevTools (F12) with the **Console** and **Network** tabs.
 **The Console must show no red errors during any step.**
 
 ---

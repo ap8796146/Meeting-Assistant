@@ -1,3 +1,4 @@
+import time
 from datetime import date
 from typing import Optional
 
@@ -5,6 +6,7 @@ from openai import OpenAI
 from pydantic import BaseModel, ValidationError, field_validator
 
 from .. import config
+from . import llm_stats
 
 # timeout=900 → wait up to 15 minutes (long transcripts on CPU are slow)
 client = OpenAI(base_url=config.LLM_BASE_URL, api_key="ollama", timeout=900)
@@ -71,6 +73,7 @@ def extract(transcript_text: str, meeting_date: Optional[date], retries: int = 2
 
     last_error = None
     for attempt in range(1, retries + 2):
+        started = time.time()
         response = client.chat.completions.create(
             model=config.LLM_MODEL,
             messages=[
@@ -80,6 +83,7 @@ def extract(transcript_text: str, meeting_date: Optional[date], retries: int = 2
             temperature=0,
             response_format={"type": "json_object"},
         )
+        llm_stats.record("extract", config.LLM_MODEL, response, started)
         text = response.choices[0].message.content
         print("[extractor] AI reply:", text[:800])        
         try:

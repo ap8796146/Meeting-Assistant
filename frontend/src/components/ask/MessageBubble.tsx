@@ -1,14 +1,20 @@
-import { Sparkles } from 'lucide-react'
+import { Paperclip, Sparkles } from 'lucide-react'
 import type { ChatMessage } from '@/types/chat'
 import { AssistantMessage } from './AssistantMessage'
 
 export function MessageBubble({ message }: { message: ChatMessage }) {
   if (message.role === 'user') {
     return (
-      <div className="flex justify-end">
+      <div className="flex flex-col items-end gap-1">
         <div className="max-w-[80%] rounded-2xl rounded-br-sm bg-indigo-600 px-4 py-2.5 text-base whitespace-pre-wrap text-white">
           {message.text}
         </div>
+        {message.attachment && (
+          <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+            <Paperclip className="h-3 w-3" />
+            {message.attachment}
+          </span>
+        )}
       </div>
     )
   }

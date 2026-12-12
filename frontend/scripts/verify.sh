@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Automated checks for the frontend spec (meeting-assistant-frontend-spec.md).
 # Run from anywhere:  bash frontend/scripts/verify.sh
-# Needs: backend on :8000. Dev server on :5173 is optional (proxy checks skipped if down).
+# Needs: backend on :8000. Dev server (npm run dev) or Docker on :8080 is optional (proxy checks skipped if down).
 
 cd "$(dirname "$0")/.." || exit 1
 PASS=0; FAIL=0; SKIP=0
@@ -44,7 +44,7 @@ missing=0
 for f in "${FILES[@]}"; do [ -f "src/$f" ] || { bad "missing src/$f"; missing=1; }; done
 [ $missing -eq 0 ] && ok "all ${#FILES[@]} spec files exist"
 for f in src/App.css src/assets src/hooks/usePooling.ts src/constants/constant.ts src/constants/tabs.ts \
-         src/components/ui/Tabs.tsx src/components/ask/ChatMessage.tsx src/utils/chat.ts src/components/layout/{Header,TabNav,HealthPill}.tsx src/components/meetings/{UploadForm,MeetingList,MeetingItem}.tsx; do
+         src/components/ui/Tabs.tsx src/components/ask/ChatMessage.tsx src/components/layout/{Header,TabNav,HealthPill}.tsx src/components/meetings/{UploadForm,MeetingList,MeetingItem}.tsx; do
   [ -e "$f" ] && bad "leftover file should be removed: $f"
 done
 [ ! -e src/App.css ] && [ ! -e src/assets ] && ok "template files and v1 files (tabs, Header, UploadForm…) removed"
@@ -52,20 +52,30 @@ done
 # ---------------------------------------------------------------- 1b. spec text
 section "1b. Code identical to the spec's complete code (Parts A, B and C)"
 SPEC="${SPEC:-$HOME/Downloads/meeting-assistant-frontend-spec (3).md}"
-CHANGE="${CHANGE:-$HOME/Downloads/meeting-assistant-whole-meeting-mode (1).md}"   # later change spec
+# Change specs, OLDEST first (each later one may change files again)
+CHANGES=(
+  "$HOME/Downloads/meeting-assistant-whole-meeting-mode (1).md"
+  "$HOME/Downloads/meeting-assistant-memory-A-conversation.md"
+  "$HOME/Downloads/meeting-assistant-document-chat.md"
+)
 SUPERSEDED=""
-[ -f "$CHANGE" ] && SUPERSEDED="$(python3 -I scripts/compare_change.py "$CHANGE" --list | tr '\n' ' ')"
+for c in "${CHANGES[@]}"; do
+  [ -f "$c" ] && SUPERSEDED="$SUPERSEDED $(python3 -I scripts/compare_change.py "$c" --list | tr '\n' ' ')"
+done
 if [ -f "$SPEC" ]; then
   if SUPERSEDED="$SUPERSEDED" python3 -I scripts/compare_spec.py "$SPEC"; then ok "every spec code block matches the project file"; else bad "files differ from the spec (diff above)"; fi
 else
   skip "spec not found at $SPEC (run with SPEC=/path/to/spec.md)"
 fi
-section "1c. Change spec applied (whole-meeting answer mode, backend + frontend)"
-if [ -f "$CHANGE" ]; then
-  if python3 -I scripts/compare_change.py "$CHANGE"; then ok "every change-spec block is applied"; else bad "change spec not fully applied (see above)"; fi
-else
-  skip "change spec not found at $CHANGE (run with CHANGE=/path/to/change.md)"
-fi
+section "1c. Change specs applied (whole-meeting mode → memory A → document chat)"
+LATER=""   # files changed by a newer spec are only checked against that newer spec
+for (( i=${#CHANGES[@]}-1; i>=0; i-- )); do
+  c="${CHANGES[$i]}"
+  if [ ! -f "$c" ]; then skip "change spec not found: $c"; continue; fi
+  echo "  $(basename "$c"):"
+  if SKIP="$LATER" python3 -I scripts/compare_change.py "$c"; then ok "$(basename "$c") applied"; else bad "$(basename "$c") not fully applied (see above)"; fi
+  LATER="$LATER $(python3 -I scripts/compare_change.py "$c" --paths | tr '\n' ' ')"
+done
 
 # ---------------------------------------------------------------- 2. config
 section "2. Config (spec v2 §A1, §4)"
@@ -121,18 +131,18 @@ cd frontend
 section "6. Backend + proxy (spec §2)"
 if curl -sf http://127.0.0.1:8000/api/health >/dev/null; then
   ok "backend reachable on :8000"
-  if curl -sf http://localhost:5173/api/health >/dev/null; then
-    ok "proxy: :5173/api/health → backend"
+  if curl -sf http://localhost:8080/api/health >/dev/null; then
+    ok "proxy: :8080/api/health → backend"
     for p in meetings action-items "action-items?status=pending"; do
-      curl -sf "http://localhost:5173/api/$p" | python3 -c "import sys,json; assert isinstance(json.load(sys.stdin),list)" \
+      curl -sf "http://localhost:8080/api/$p" | python3 -c "import sys,json; assert isinstance(json.load(sys.stdin),list)" \
         && ok "GET /api/$p returns a list" || bad "GET /api/$p failed"
     done
-    code=$(curl -s -o /dev/null -w "%{http_code}" -X POST localhost:5173/api/ask -H 'Content-Type: application/json' -d '{"question":"  "}')
+    code=$(curl -s -o /dev/null -w "%{http_code}" -X POST localhost:8080/api/ask -H 'Content-Type: application/json' -d '{"question":"  "}')
     [ "$code" = "400" ] && ok "POST /api/ask empty question → 400" || bad "empty question gave $code (want 400)"
-    code=$(curl -s -o /dev/null -w "%{http_code}" localhost:5173/api/meetings/999999)
+    code=$(curl -s -o /dev/null -w "%{http_code}" localhost:8080/api/meetings/999999)
     [ "$code" = "404" ] && ok "GET unknown meeting → 404" || bad "unknown meeting gave $code (want 404)"
   else
-    skip "dev server not running on :5173 (start with: npm run dev) — proxy checks skipped"
+    skip "dev server not running on :8080 (start with: npm run dev) — proxy checks skipped"
   fi
 else
   skip "backend not running on :8000 — API checks skipped"

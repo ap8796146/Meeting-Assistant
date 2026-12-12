@@ -6,13 +6,18 @@ from datetime import date
 from pathlib import Path
 from typing import Optional
 
+import httpx
+from fastapi.responses import FileResponse
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, UploadFile
 from sqlmodel import Session, select
 
 from . import config
 from .database import create_db_and_tables, get_session
-from .models import ActionItem, ActionItemCreate, ActionItemUpdate, AskRequest, Decision, Meeting
-from .services import answerer, indexer
+from .models import (
+    ActionItem, ActionItemCreate, ActionItemUpdate, AskRequest,
+    Decision, DocApplyRequest, DocAskRequest, Meeting,
+)
+from .services import answerer, doc_assistant, doc_parsers, doc_store, indexer, llm_stats
 from .services.pipeline import process_meeting
 
 ALLOWED_EXTENSIONS = {".mp3", ".m4a", ".wav", ".ogg", ".webm", ".mp4"}
@@ -38,6 +43,33 @@ def health():
         "embed_model": config.EMBED_MODEL,
         "indexed_chunks": indexer.collection.count(),
     }
+
+
+# ---------- Model dashboard ----------
+
+@app.get("/api/model")
+def model_info():
+    """Model configuration: app settings, Whisper, and what Ollama reports about the models."""
+    return llm_stats.model_info()
+
+
+@app.get("/api/model/stats")
+def model_stats():
+    """Token counts and timings of the recent AI calls (kept in memory since the last restart)."""
+    return llm_stats.stats()
+
+
+@app.post("/api/model/benchmark")
+def model_benchmark():
+    """Short speed test with exact timings from Ollama (tokens per second)."""
+    try:
+        return llm_stats.benchmark()
+    except httpx.HTTPError:
+        raise HTTPException(
+            status_code=503,
+            detail="AI engine (Ollama) is not running. Start it with: sudo systemctl start ollama",
+        )
+
 # ---------- Meetings ----------
 
 @app.post("/api/meetings")
@@ -181,10 +213,105 @@ def ask_question(data: AskRequest):
     if not data.question.strip():
         raise HTTPException(status_code=400, detail="Question is empty")
     try:
-        return answerer.ask(data.question, meeting_id=data.meeting_id, k=data.k, mode=data.mode)
+        return answerer.ask(
+            data.question,
+            meeting_id=data.meeting_id,
+            k=data.k,
+            mode=data.mode,
+            history=data.history,
+        )
     except APIConnectionError:
         # Ollama is off → a clear message instead of a confusing 500 error
         raise HTTPException(
             status_code=503,
             detail="AI engine (Ollama) is not running. Start it with: sudo systemctl start ollama",
         )
+
+
+# ---------- Documents attached in the chat (temporary, per chat) ----------
+
+OLLAMA_DOWN = "AI engine (Ollama) is not running. Start it with: sudo systemctl start ollama"
+DOC_GONE = "The document was removed or expired. Attach it again."
+
+
+@app.post("/api/documents")
+def upload_document(file: UploadFile = File(...)):
+    """Attach a document to the chat: save it temporarily and split it into blocks."""
+    kind = doc_parsers.kind_for(file.filename or "")
+    if not kind:
+        supported = ", ".join(doc_parsers.SUPPORTED)
+        raise HTTPException(status_code=400, detail=f"Unsupported file type. Supported: {supported}")
+
+    data = file.file.read(config.DOC_MAX_BYTES + 1)
+    if len(data) > config.DOC_MAX_BYTES:
+        raise HTTPException(status_code=413, detail=f"File is larger than {config.DOC_MAX_BYTES // (1024 * 1024)} MB.")
+
+    doc_store.cleanup_old()
+    doc_id, path = doc_store.create(file.filename or "document", data)
+    try:
+        blocks = doc_parsers.parse(path, kind)
+    except Exception as e:
+        doc_store.delete(doc_id)
+        raise HTTPException(status_code=400, detail=f"Could not read the document: {e}")
+    if not blocks:
+        doc_store.delete(doc_id)
+        raise HTTPException(status_code=400, detail="No text found in this document.")
+
+    meta = {
+        "doc_id": doc_id,
+        "filename": file.filename,
+        "kind": kind,
+        "output_format": doc_parsers.OUTPUT_EXT[kind],
+        "blocks": blocks,
+    }
+    doc_store.save_json(doc_id, "doc.json", meta)
+    return {
+        "doc_id": doc_id,
+        "filename": file.filename,
+        "kind": kind,
+        "output_format": meta["output_format"],
+        "block_count": len(blocks),
+        "chars": sum(len(b["text"]) for b in blocks),
+    }
+
+
+@app.post("/api/documents/{doc_id}/ask")
+def ask_document(doc_id: str, data: DocAskRequest):
+    """Question about the document (answer) or instruction to change it (suggested edits)."""
+    if not data.question.strip():
+        raise HTTPException(status_code=400, detail="Question is empty")
+    try:
+        return doc_assistant.ask_document(doc_id, data.question, data.meeting_id, data.action, data.history)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail=DOC_GONE)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except APIConnectionError:
+        raise HTTPException(status_code=503, detail=OLLAMA_DOWN)
+
+
+@app.post("/api/documents/{doc_id}/apply")
+def apply_document_changes(doc_id: str, data: DocApplyRequest):
+    """Write the selected suggested changes into a copy of the file."""
+    try:
+        return doc_assistant.apply_changes(doc_id, data.change_ids)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail=DOC_GONE)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/documents/{doc_id}/download/{filename}")
+def download_document(doc_id: str, filename: str):
+    try:
+        path = doc_store.output_file(doc_id, filename)
+    except (ValueError, FileNotFoundError):
+        raise HTTPException(status_code=404, detail="File not found.")
+    return FileResponse(path, filename=filename)
+
+
+@app.delete("/api/documents/{doc_id}")
+def delete_document(doc_id: str):
+    """Forget the document (✕ on the chip, or New chat)."""
+    doc_store.delete(doc_id)
+    return {"deleted": True}

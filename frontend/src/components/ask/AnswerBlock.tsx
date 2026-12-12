@@ -3,6 +3,7 @@ import { FileText } from 'lucide-react'
 import type { AskResponse } from '@/types/api'
 import { AnswerText } from './AnswerText'
 import { AssistantBubble } from './AssistantBubble'
+import { RewrittenQuestion } from './RewrittenQuestion'
 import { SourceList } from './SourceList'
 
 interface AnswerBlockProps {
@@ -25,6 +26,7 @@ export function AnswerBlock({ response, idPrefix }: AnswerBlockProps) {
 
   return (
     <AssistantBubble>
+      <RewrittenQuestion text={response.rewritten_question} />
       {wholeMeeting && (
         <p className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-violet-50 px-2.5 py-1 text-xs font-medium text-violet-700">
           <FileText className="h-3.5 w-3.5" />

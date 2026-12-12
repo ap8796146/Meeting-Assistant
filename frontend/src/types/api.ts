@@ -86,8 +86,14 @@ export interface AskSource {
 export type AskMode = 'search' | 'whole_meeting'          // what the backend used
 export type AskModeOption = 'auto' | 'search' | 'whole'   // what the user can choose
 
+export interface ChatTurn {
+  role: 'user' | 'assistant'
+  content: string
+}
+
 export interface AskResponse {
   question: string
+  rewritten_question: string | null
   found: boolean
   answer: string
   mode: AskMode

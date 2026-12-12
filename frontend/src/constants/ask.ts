@@ -16,3 +16,8 @@ export const ASK_MODES = [
 export const THINKING_TEXT = 'Thinking… this can take 10–60 seconds on CPU.'
 
 export const ALL_MEETINGS = 'all'
+
+export const CHAT_HISTORY_TURNS = 6   // previous messages sent with each question
+
+export const CHAT_PLACEHOLDER =
+  'Ask about your meetings — follow-ups like “why?” work too  (Enter to send, Shift+Enter for a new line)'

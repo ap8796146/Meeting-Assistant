@@ -4,6 +4,9 @@ import { THINKING_TEXT } from '@/constants/ask'
 import type { ChatMessage } from '@/types/chat'
 import { AnswerBlock } from './AnswerBlock'
 import { AssistantBubble } from './AssistantBubble'
+import { DocAnswerBlock } from './DocAnswerBlock'
+import { DocEditsBlock } from './DocEditsBlock'
+import { RewrittenQuestion } from './RewrittenQuestion'
 
 // Chooses how to show an assistant message: thinking / error / not found / answer
 export function AssistantMessage({ message }: { message: ChatMessage }) {
@@ -12,7 +15,7 @@ export function AssistantMessage({ message }: { message: ChatMessage }) {
       <AssistantBubble tone="muted">
         <span className="flex items-center gap-2 text-sm text-slate-500">
           <Spinner />
-          {THINKING_TEXT}
+          {message.pendingText ?? THINKING_TEXT}
         </span>
       </AssistantBubble>
     )
@@ -29,9 +32,15 @@ export function AssistantMessage({ message }: { message: ChatMessage }) {
     )
   }
 
+  const doc = message.docResponse
+  if (doc) {
+    return doc.type === 'edits' ? <DocEditsBlock response={doc} /> : <DocAnswerBlock response={doc} />
+  }
+
   if (message.response && !message.response.found) {
     return (
       <AssistantBubble tone="muted">
+        <RewrittenQuestion text={message.response.rewritten_question} />
         <p className="text-sm text-slate-600">{message.response.answer}</p>
         <p className="mt-1 text-xs text-slate-400">Checked in {message.response.seconds}s</p>
       </AssistantBubble>

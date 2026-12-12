@@ -50,10 +50,29 @@ class ActionItemUpdate(SQLModel):
     priority: Optional[str] = None
     status: Optional[str] = None
 
+class ChatTurn(SQLModel):
+    """One previous chat message sent by the frontend."""
+    role: Literal["user", "assistant"]
+    content: str
+
+
 class AskRequest(SQLModel):
     """What the user sends to /api/ask."""
     question: str
     meeting_id: Optional[int] = None
     k: int = 5
     mode: Literal["auto", "search", "whole"] = "auto"
-    k: int = 5                         # how many chunks to look at
+    history: list[ChatTurn] = Field(default_factory=list)   # previous messages (oldest first)
+
+
+class DocAskRequest(SQLModel):
+    """Question or instruction about the attached document."""
+    question: str
+    meeting_id: Optional[int] = None
+    action: Literal["auto", "answer", "edit"] = "auto"
+    history: list[ChatTurn] = Field(default_factory=list)
+
+
+class DocApplyRequest(SQLModel):
+    """Which suggested changes to write into the file."""
+    change_ids: list[str]

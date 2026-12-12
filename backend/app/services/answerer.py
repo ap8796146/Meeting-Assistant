@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 from .. import config
 from ..database import engine
 from ..models import ActionItem, Decision, Meeting
-from . import indexer
+from . import conversation, indexer, llm_stats
 from .transcriber import mmss, segments_to_text
 
 client = OpenAI(base_url=config.LLM_BASE_URL, api_key="ollama", timeout=900)
@@ -68,6 +68,7 @@ def _result(question, start, *, found, answer, mode, sources=None, scope_title=N
 
 
 def _chat(system_prompt: str, user_prompt: str) -> str:
+    started = time.time()
     response = client.chat.completions.create(
         model=config.LLM_MODEL,
         messages=[
@@ -76,10 +77,17 @@ def _chat(system_prompt: str, user_prompt: str) -> str:
         ],
         temperature=0,
     )
+    kind = "whole_meeting" if system_prompt == WHOLE_PROMPT else "answer"
+    llm_stats.record(kind, config.LLM_MODEL, response, started)
     return response.choices[0].message.content.strip()
 
 
-def _meeting_material(session: Session, meeting: Meeting, include_transcript: bool) -> str:
+def meeting_material(
+    session: Session,
+    meeting: Meeting,
+    include_transcript: bool,
+    max_transcript_chars: int = MAX_TRANSCRIPT_CHARS,
+) -> str:
     """Everything we know about one meeting, as text for Qwen."""
     decisions = session.exec(select(Decision).where(Decision.meeting_id == meeting.id)).all()
     items = session.exec(select(ActionItem).where(ActionItem.meeting_id == meeting.id)).all()
@@ -95,9 +103,9 @@ def _meeting_material(session: Session, meeting: Meeting, include_transcript: bo
         ))
     if include_transcript and meeting.transcript_json:
         text = segments_to_text(json.loads(meeting.transcript_json))
-        if len(text) > MAX_TRANSCRIPT_CHARS:
+        if len(text) > max_transcript_chars:
             # Keep the END: conclusions and next steps usually come last
-            text = "(beginning omitted because the meeting is very long)\n" + text[-MAX_TRANSCRIPT_CHARS:]
+            text = "(beginning omitted because the meeting is very long)\n" + text[-max_transcript_chars:]
         parts.append("Full transcript:\n" + text)
     return "\n\n".join(parts)
 
@@ -111,7 +119,7 @@ def ask_whole(question: str, meeting_id: Optional[int], start: float) -> dict:
             if not meeting or meeting.status != "done":
                 return _result(question, start, found=False, mode="whole_meeting",
                                answer="This meeting isn't processed yet.")
-            material = _meeting_material(session, meeting, include_transcript=True)
+            material = meeting_material(session, meeting, include_transcript=True)
             scope_title = meeting.title
         else:
             meetings = session.exec(
@@ -121,7 +129,7 @@ def ask_whole(question: str, meeting_id: Optional[int], start: float) -> dict:
                 return _result(question, start, found=False, mode="whole_meeting",
                                answer="There are no processed meetings yet.")
             # All meetings: summaries + decisions + tasks only (full transcripts would be too long)
-            material = "\n\n---\n\n".join(_meeting_material(session, m, include_transcript=False) for m in meetings)
+            material = "\n\n---\n\n".join(meeting_material(session, m, include_transcript=False) for m in meetings)
             scope_title = "All meetings"
 
     answer = _chat(WHOLE_PROMPT, f"{material}\n\nQuestion: {question}")
@@ -171,17 +179,37 @@ def ask_search(question: str, meeting_id: Optional[int], k: int, start: float) -
 
 # ---------- Entry point ----------
 
-def ask(question: str, meeting_id: Optional[int] = None, k: int = 5, mode: str = "auto") -> dict:
-    """mode: 'auto' (decide from the question), 'whole' or 'search'."""
-    start = time.time()
+def _route(question: str, meeting_id: Optional[int], k: int, mode: str, start: float) -> dict:
+    """Pick whole-meeting or search for a STANDALONE question."""
     if mode == "whole" or (mode == "auto" and wants_whole_meeting(question)):
         return ask_whole(question, meeting_id, start)
 
     result = ask_search(question, meeting_id, k, start)
 
-    # Search found nothing, but ONE meeting is selected → read that whole meeting
-    # instead of giving up (handles broad questions the keyword router missed,
-    # and an empty/out-of-date search index).
+    # Search found nothing, but ONE meeting is selected → read that whole meeting instead of giving up
     if not result["found"] and meeting_id is not None and mode == "auto":
         return ask_whole(question, meeting_id, start)
+    return result
+
+
+def ask(
+    question: str,
+    meeting_id: Optional[int] = None,
+    k: int = 5,
+    mode: str = "auto",
+    history: Optional[list] = None,
+) -> dict:
+    """mode: 'auto' | 'whole' | 'search'. history: previous ChatTurns (for follow-up questions)."""
+    start = time.time()
+
+    # 1. Follow-up → standalone question ("why?" → "Why were there connectivity problems …?")
+    standalone = conversation.make_standalone(question, history or [])
+
+    # 2. Answer the standalone question
+    result = _route(standalone, meeting_id, k, mode, start)
+
+    # 3. Tell the UI what we understood
+    result["question"] = question
+    result["rewritten_question"] = standalone if standalone != question else None
+    result["seconds"] = round(time.time() - start, 1)   # includes the rewrite time
     return result

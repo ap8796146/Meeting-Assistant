@@ -1,43 +1,73 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { DOC_THINKING_TEXT } from '@/constants/documents'
 import { api } from '@/services/api'
 import type { AskModeOption } from '@/types/api'
 import type { ChatMessage } from '@/types/chat'
+import type { DocAction } from '@/types/documents'
+import { toHistory } from '@/utils/chat'
 import { getErrorMessage } from '@/utils/errors'
 import { nextId } from '@/utils/id'
+
+export interface AskDocumentOptions {
+  docId: string
+  fileName: string
+  action: DocAction
+}
 
 export function useAsk() {
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [busy, setBusy] = useState(false)
 
-  const ask = useCallback(async (question: string, meetingId: number | null, mode: AskModeOption) => {
-    const text = question.trim()
-    if (!text) return
+  const messagesRef = useRef<ChatMessage[]>([])
+  useEffect(() => {
+    messagesRef.current = messages
+  }, [messages])
 
-    const replyId = nextId('assistant')
+  const ask = useCallback(
+    async (question: string, meetingId: number | null, mode: AskModeOption, doc: AskDocumentOptions | null = null) => {
+      const text = question.trim()
+      if (!text) return
 
-    // 1. Show the question + a "thinking" placeholder right away
-    setMessages((current) => [
-      ...current,
-      { id: nextId('user'), role: 'user', text },
-      { id: replyId, role: 'assistant', text: '', pending: true },
-    ])
-    setBusy(true)
+      const history = toHistory(messagesRef.current)
+      const replyId = nextId('assistant')
 
-    try {
-      // 2. Ask the backend (search → Qwen → answer with sources)
-      const response = await api.ask(text, meetingId, mode)
-      setMessages((current) =>
-        current.map((m) => (m.id === replyId ? { ...m, text: response.answer, response, pending: false } : m)),
-      )
-    } catch (e) {
-      // 3. Replace the placeholder with an error bubble
-      setMessages((current) =>
-        current.map((m) => (m.id === replyId ? { ...m, error: getErrorMessage(e), pending: false } : m)),
-      )
-    } finally {
-      setBusy(false)
-    }
-  }, [])
+      setMessages((current) => [
+        ...current,
+        { id: nextId('user'), role: 'user', text, attachment: doc?.fileName },
+        { id: replyId, role: 'assistant', text: '', pending: true, pendingText: doc ? DOC_THINKING_TEXT : undefined },
+      ])
+      setBusy(true)
+
+      try {
+        if (doc) {
+          // Document attached → document endpoint (answer or suggested edits)
+          const docResponse = await api.askDocument(doc.docId, {
+            question: text,
+            meeting_id: meetingId,
+            action: doc.action,
+            history,
+          })
+          const replyText = docResponse.type === 'answer' ? docResponse.answer : docResponse.summary
+          setMessages((current) =>
+            current.map((m) => (m.id === replyId ? { ...m, text: replyText, docResponse, pending: false } : m)),
+          )
+        } else {
+          // No document → normal meeting question
+          const response = await api.ask(text, meetingId, mode, history)
+          setMessages((current) =>
+            current.map((m) => (m.id === replyId ? { ...m, text: response.answer, response, pending: false } : m)),
+          )
+        }
+      } catch (e) {
+        setMessages((current) =>
+          current.map((m) => (m.id === replyId ? { ...m, error: getErrorMessage(e), pending: false } : m)),
+        )
+      } finally {
+        setBusy(false)
+      }
+    },
+    [],
+  )
 
   const clear = useCallback(() => setMessages([]), [])
 

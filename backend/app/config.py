@@ -21,3 +21,15 @@ WHISPER_MODEL_PATH = os.getenv("WHISPER_MODEL_PATH", str(ROOT_DIR / "models" / "
 EMBED_MODEL = os.getenv("EMBED_MODEL", "nomic-embed-text")
 CHROMA_DIR = DATA_DIR / "chroma"
 RAG_MIN_SCORE = float(os.getenv("RAG_MIN_SCORE", "0.50"))
+
+
+# ---------- Documents attached in the chat ----------
+DOC_DIR = DATA_DIR / "tmp_docs"                  # temporary, per chat (git-ignored via data/)
+DOC_DIR.mkdir(parents=True, exist_ok=True)
+DOC_TTL_HOURS = int(os.getenv("DOC_TTL_HOURS", "24"))           # auto-delete after this
+DOC_MAX_BYTES = int(os.getenv("DOC_MAX_MB", "20")) * 1024 * 1024
+DOC_DIRECT_CHARS = 20_000        # documents up to this size are sent whole for questions
+DOC_SECTION_CHARS = 12_000       # longer documents are edited in sections of this size
+MEETING_CONTEXT_CHARS = 16_000   # transcript budget when combined with a document
+
+CHAT_HISTORY_TURNS = int(os.getenv("CHAT_HISTORY_TURNS", "6"))   # how many previous messages to use

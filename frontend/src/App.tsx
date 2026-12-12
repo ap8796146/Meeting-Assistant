@@ -3,6 +3,7 @@ import { AppShell } from '@/components/layout/AppShell'
 import type { TabId } from '@/constants/navigation'
 import { AskPage } from '@/pages/AskPage'
 import { MeetingsPage } from '@/pages/MeetingsPage'
+import { ModelPage } from '@/pages/ModelPage'
 import { TasksPage } from '@/pages/TasksPage'
 
 export default function App() {
@@ -13,6 +14,7 @@ export default function App() {
       {tab === 'meetings' && <MeetingsPage />}
       {tab === 'tasks' && <TasksPage />}
       {tab === 'ask' && <AskPage />}
+      {tab === 'model' && <ModelPage />}
     </AppShell>
   )
 }

@@ -1,8 +1,11 @@
+import time
+
 import chromadb
 from chromadb.config import Settings
 from openai import OpenAI
 
 from .. import config
+from . import llm_stats
 
 client = OpenAI(base_url=config.LLM_BASE_URL, api_key="ollama", timeout=300)
 
@@ -40,7 +43,9 @@ def make_chunks(segments, max_words=120, overlap=2):
 
 # ---------- Embeddings ----------
 def embed(texts):
+    started = time.time()
     response = client.embeddings.create(model=config.EMBED_MODEL, input=texts)
+    llm_stats.record("embed", config.EMBED_MODEL, response, started)
     return [d.embedding for d in response.data]
 
 

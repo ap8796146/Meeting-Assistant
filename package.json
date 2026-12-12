@@ -1,0 +1,8 @@
+{
+  "name": "meeting-assistant",
+  "private": true,
+  "scripts": {
+    "dev": "bash frontend/scripts/dev.sh",
+    "stop": "docker compose down || sg docker -c 'docker compose down'"
+  }
+}
