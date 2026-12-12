@@ -4,3 +4,7 @@ __pycache__/
 models/
 samples/
 data/
+
+# Claude Code: personal settings and per-run scratch (the shared setup in .claude/ IS committed)
+.claude/settings.local.json
+.claude/tmp/
