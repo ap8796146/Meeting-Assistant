@@ -1,6 +1,9 @@
-import { CalendarDays, Clock, RefreshCw } from 'lucide-react'
+import { useState } from 'react'
+import { CalendarDays, Clock, RefreshCw, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/Button'
 import { ErrorBanner } from '@/components/ui/ErrorBanner'
+import { Spinner } from '@/components/ui/Spinner'
+import { DELETE_MEETING_CONFIRM } from '@/constants/tasks'
 import type { Meeting } from '@/types/api'
 import { formatDateTime } from '@/utils/format'
 import { PipelineProgress } from './PipelineProgress'
@@ -9,10 +12,20 @@ import { StatusBadge } from './StatusBadge'
 interface MeetingDetailHeaderProps {
   meeting: Meeting
   isProcessing: boolean
+  deleting: boolean
   onReprocess: (retranscribe: boolean) => void
+  onDelete: () => void
 }
 
-export function MeetingDetailHeader({ meeting, isProcessing, onReprocess }: MeetingDetailHeaderProps) {
+export function MeetingDetailHeader({
+  meeting,
+  isProcessing,
+  deleting,
+  onReprocess,
+  onDelete,
+}: MeetingDetailHeaderProps) {
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+
   return (
     <div className="mb-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -43,8 +56,29 @@ export function MeetingDetailHeader({ meeting, isProcessing, onReprocess }: Meet
               </Button>
             </>
           )}
+          {!confirmingDelete && (
+            <Button variant="dangerGhost" size="sm" onClick={() => setConfirmingDelete(true)}>
+              <Trash2 className="h-4 w-4" />
+              Delete
+            </Button>
+          )}
         </div>
       </div>
+
+      {confirmingDelete && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3">
+          <p className="text-sm text-red-700">{DELETE_MEETING_CONFIRM}</p>
+          <div className="flex gap-2">
+            <Button variant="secondary" size="sm" onClick={() => setConfirmingDelete(false)} disabled={deleting}>
+              Cancel
+            </Button>
+            <Button variant="danger" size="sm" onClick={onDelete} disabled={deleting}>
+              {deleting ? <Spinner /> : <Trash2 className="h-4 w-4" />}
+              Delete for good
+            </Button>
+          </div>
+        </div>
+      )}
 
       {isProcessing && <PipelineProgress status={meeting.status} />}
 

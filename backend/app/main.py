@@ -17,7 +17,7 @@ from .models import (
     ActionItem, ActionItemCreate, ActionItemUpdate, AskRequest,
     Decision, DocApplyRequest, DocAskRequest, Meeting,
 )
-from .services import answerer, doc_assistant, doc_parsers, doc_store, indexer, llm_stats
+from .services import answerer, doc_assistant, doc_parsers, doc_store, indexer, llm_stats, pipeline
 from .services.pipeline import process_meeting
 
 ALLOWED_EXTENSIONS = {".mp3", ".m4a", ".wav", ".ogg", ".webm", ".mp4"}
@@ -144,6 +144,32 @@ def get_meeting(meeting_id: int, session: Session = Depends(get_session)):
     action_items = session.exec(select(ActionItem).where(ActionItem.meeting_id == meeting_id)).all()
     decisions = session.exec(select(Decision).where(Decision.meeting_id == meeting_id)).all()
     return {"meeting": meeting, "action_items": action_items, "decisions": decisions}
+
+
+@app.delete("/api/meetings/{meeting_id}")
+def delete_meeting(meeting_id: int, session: Session = Depends(get_session)):
+    """Delete a meeting for good: its search chunks, tasks, decisions, the meeting itself and its audio file."""
+    meeting = session.get(Meeting, meeting_id)
+    if not meeting:
+        raise HTTPException(status_code=404, detail="Meeting not found")
+    if pipeline.processing_meeting_id == meeting_id:
+        raise HTTPException(
+            status_code=409,
+            detail="This meeting is being processed right now. Wait until it finishes, then delete it.",
+        )
+
+    # Search chunks first: if anything fails later, search never points at a deleted meeting
+    indexer.remove_meeting(meeting_id)
+    for model in (ActionItem, Decision):
+        for row in session.exec(select(model).where(model.meeting_id == meeting_id)).all():
+            session.delete(row)
+    audio_file = meeting.audio_file
+    session.delete(meeting)
+    session.commit()
+
+    if audio_file:
+        (config.UPLOAD_DIR / Path(audio_file).name).unlink(missing_ok=True)
+    return {"deleted": True, "meeting_id": meeting_id}
 
 
 # ---------- Action items ----------

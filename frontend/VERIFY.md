@@ -41,6 +41,7 @@ Open http://localhost:8080, press **Ctrl+0** (100 % zoom), and open DevTools (F1
 
 | # | Do this | Expected | ✔ |
 |---|---|---|---|
+| B0 | Open a meeting → red **Delete** → **Cancel**, then **Delete** → **Delete for good** (use a throwaway meeting!) | Confirm box appears/disappears; after delete you are back on the list, counts updated; `DELETE` on a meeting that is processing → 409 | ☐ |
 | B1 | Hover a Done meeting card | Border turns light indigo, title indigo, "View details ›" appears bottom-right | ☐ |
 | B2 | Click the card (also try Tab to focus + Enter) | Detail page: big title, date, "Uploaded …" time, status badge, **Re-run AI** and **Re-transcribe** buttons | ☐ |
 | B3 | Layout on a wide screen | Left 2/3: Summary, "Decisions (N)", "Action items (N)". Right 1/3: Transcript card that stays in view (sticky) as you scroll | ☐ |
@@ -100,6 +101,10 @@ Open http://localhost:8080, press **Ctrl+0** (100 % zoom), and open DevTools (F1
 | W5 | Search · one meeting | "Summarize this meeting" | Forced search: source cards, no violet badge | ☐ |
 | W6 | Auto · All meetings | "What was the cricket match score?" | Not-found bubble, fast (search mode) | ☐ |
 | W6b | Auto · **one** meeting | a broad question with no keyword, e.g. "How did it end?" (or one the search can't match) | Search finds nothing → falls back to the violet "Based on the full meeting" answer instead of the not-found bubble (slower) | ☐ |
+| W6c | Auto · All meetings | "What was the conclusion?" | Whole-meeting answer grounded in the meeting (not the "doesn't seem to contain" bubble); badge "All meetings" | ☐ |
+| W6d | New chat · Auto · All meetings | "why?" | Grey bubble "Why what? Ask a full question…", instant, no sources. With history, "why?" is still rewritten and answered | ☐ |
+| W6e | Auto · any | "github access ke baare me kya bola gaya?" | Answer in Latin letters (Hinglish/English), not Devanagari | ☐ |
+| W6f | Follow-up with history | a question the AI only re-cases (e.g. lower-case first letter) | No "Understood as" line; a real rewrite ("why?") still shows it | ☐ |
 | W7 | Terminal | `curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost:8080/api/ask -H 'Content-Type: application/json' -d '{"question":"x","mode":"banana"}'` | **422** | ☐ |
 | W8 | — | Note W1's answer time | ~30–90 s for a 10-minute meeting on CPU | ☐ |
 

@@ -20,6 +20,10 @@ If the latest question is already standalone, return it unchanged.
 Output ONLY the question, nothing else."""
 
 
+def _norm(text: str) -> str:
+    return " ".join(text.casefold().split()).rstrip("?!. ")
+
+
 def _format_history(history: list[ChatTurn]) -> str:
     lines = []
     for turn in history[-config.CHAT_HISTORY_TURNS:]:
@@ -55,6 +59,10 @@ def make_standalone(question: str, history: list[ChatTurn]) -> str:
 
     # Safety: if the model returned nothing useful, keep the original question
     if not rewritten or len(rewritten) > 400:
+        return question
+
+    # Only case / spacing / trailing punctuation changed → not a real rewrite
+    if _norm(rewritten) == _norm(question):
         return question
 
     print(f'[conversation] "{question}" → "{rewritten}"')

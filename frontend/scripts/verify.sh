@@ -69,6 +69,8 @@ else
 fi
 section "1c. Change specs applied (whole-meeting mode → memory A → document chat)"
 LATER=""   # files changed by a newer spec are only checked against that newer spec
+# …and files deliberately changed after their spec (scripts/spec_overrides.txt)
+[ -f scripts/spec_overrides.txt ] && LATER="$(sed -e 's/#.*//' scripts/spec_overrides.txt | tr -s ' \n' ' ')"
 for (( i=${#CHANGES[@]}-1; i>=0; i-- )); do
   c="${CHANGES[$i]}"
   if [ ! -f "$c" ]; then skip "change spec not found: $c"; continue; fi

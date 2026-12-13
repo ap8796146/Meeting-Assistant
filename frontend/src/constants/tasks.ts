@@ -17,3 +17,6 @@ export const EMPTY_TASK_DRAFT: TaskDraft = {
 
 export const REPROCESS_CONFIRM =
   'Re-running the AI replaces this meeting’s tasks and decisions (including your edits). Continue?'
+
+export const DELETE_MEETING_CONFIRM =
+  'Delete this meeting for good? Its recording, transcript, summary, decisions and tasks are removed. This can’t be undone.'

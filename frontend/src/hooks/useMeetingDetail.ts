@@ -55,6 +55,22 @@ export function useMeetingDetail(meetingId: number) {
     [meetingId, refresh],
   )
 
+  const [deleting, setDeleting] = useState(false)
+
+  // Returns true when the meeting is gone (the caller then leaves the detail view)
+  const remove = useCallback(async () => {
+    setDeleting(true)
+    try {
+      await api.deleteMeeting(meetingId)
+      return true
+    } catch (e) {
+      setError(`Could not delete the meeting: ${getErrorMessage(e)}`)
+      return false
+    } finally {
+      setDeleting(false)
+    }
+  }, [meetingId])
+
   return {
     meeting,
     decisions,
@@ -65,5 +81,7 @@ export function useMeetingDetail(meetingId: number) {
     updateTask,
     addTask: addTaskToMeeting,
     reprocess,
+    deleting,
+    remove,
   }
 }

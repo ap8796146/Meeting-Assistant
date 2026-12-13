@@ -11,7 +11,7 @@
 | Lint | `cd frontend && npx eslint <files>` or `npx eslint src` | Baseline: **5 `react-hooks/set-state-in-effect` errors** from the spec's load-on-mount pattern (`useEffect(() => void load(), [load])`). Not yours unless the count rises. `verify.sh` runs with that rule off. |
 | Build | `cd frontend && npm run build` | When config, dependencies or many files changed. |
 | Spec conformance + config + rules | `bash frontend/scripts/verify.sh` | Last known: **PASS 36, FAIL 0, SKIP 1** (the skip = frontend spec (3) not in Downloads). |
-| One change spec | `python3 -I frontend/scripts/compare_change.py "<spec.md>" [-v]` | Whole-file blocks must match; edit blocks must appear; dashboard `llm_stats` lines are ignored. `SKIP="paths"` for files a later spec changed. |
+| One change spec | `python3 -I frontend/scripts/compare_change.py "<spec.md>" [-v]` | Whole-file blocks must match; edit blocks must appear; dashboard `llm_stats` lines are ignored. `SKIP="paths"` for files a later spec changed. A file deliberately changed **after** its spec (a bug fix, not a spec) goes in `frontend/scripts/spec_overrides.txt` with a reason — `verify.sh` then skips it in the spec comparison. |
 | Backend imports | `cd backend && ../.venv/bin/python -c "import app.main"` | Catches syntax/import errors without Docker. |
 | Python syntax only | `.venv/bin/python -m py_compile <file>` | |
 | Compose file | `docker compose config --quiet` | |
@@ -27,6 +27,12 @@
 | 8080 | Vite dev server (`npm run dev`) **or** nginx container (`docker compose up -d`) | Same address either way; check which with `curl -s localhost:8080/ \| grep -o @vite/client`. |
 | 8000 | Docker backend, bound to 127.0.0.1 | A hand-started `uvicorn --reload` on 8000 conflicts — `dev.sh` refuses to start then. |
 | 11434 | Ollama **inside** Docker only (not published) | The host's systemd Ollama is stopped; `.env`'s `localhost:11434` is only for running uvicorn by hand. |
+
+⚠ **Vite can cache an empty module.** A script that rewrites a file in place (truncate → write, e.g.
+Python `write_text`) while `npm run dev` runs can be read by Vite mid-write; it then serves that module
+empty and the page goes blank (*"does not provide an export named …"* in the console). Fix: `touch` the
+edited files and reload. Prevention: edit with the Edit tool, or write to a temp file and `os.replace()`
+it. Check: `curl -s localhost:8080/src/<file> | grep -c export` must be > 0. (Seen 2026-12-12.)
 
 Health: `curl -s localhost:8080/api/health` → `indexed_chunks` must be > 0 when meetings exist; if it is
 0, `curl -X POST localhost:8080/api/reindex-all`.

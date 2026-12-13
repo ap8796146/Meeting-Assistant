@@ -21,6 +21,7 @@ NOT_FOUND = "NOT_FOUND"
 SEARCH_PROMPT = f"""You answer questions about meetings using ONLY the numbered sources given.
 Rules:
 - Use only facts from the sources. Do not use outside knowledge. Do not guess.
+- Reply in the same language and script as the question (for a Hinglish question, write Hinglish in Latin letters, not Devanagari), or in English. Never switch to another script.
 - After each fact, cite its source number in square brackets, like [1] or [2].
 - Keep the answer short: 1-5 sentences, or a short bullet list.
 - The sources come from speech recognition, so some words may be misspelled.
@@ -31,9 +32,14 @@ WHOLE_PROMPT = f"""You answer questions about meetings using ONLY the meeting ma
 (transcript, summary, decisions, action items).
 Rules:
 - Use only this material. Do not use outside knowledge. Do not guess.
+- Reply in the same language and script as the question (for a Hinglish question, write Hinglish in Latin letters, not Devanagari), or in English. Never switch to another script.
 - For questions about the conclusion, outcome or result: focus on what was agreed, decided
-  and planned, and how the meeting ended (look especially at the END of the transcript).
+  and planned, and how the meeting ended (look at the END of the transcript). If no decisions
+  are listed, the Summary and the end of the transcript are valid sources for the conclusion;
+  answer from them. Only reply {NOT_FOUND} if neither says anything about it.
 - When you refer to a specific moment, add its timestamp like (05:14).
+- When the material has several meetings, name the meeting by its title when you use it, and put
+  the title with the timestamp, like (Demo meeting, 05:14).
 - Answer with 3-8 short bullet points, or a short paragraph.
 - The transcript comes from speech recognition, so some words may be misspelled.
 - If the material does not contain the answer, reply with exactly: {NOT_FOUND}
@@ -45,6 +51,12 @@ WHOLE_MEETING_KEYWORDS = (
     "recap", "key points", "main points", "outcome", "takeaway", "gist", "tl;dr", "what happened",
 )
 
+VAGUE_WORDS = {
+    "why", "how", "what", "who", "when", "where", "which", "huh", "and", "so", "then", "really",
+    "ok", "okay", "yes", "no", "ya", "kyun", "kyu", "kya", "kaise", "kaun", "kab", "kahan",
+}
+VAGUE_REPLY = 'Why what? Ask a full question, for example: "Why were there connectivity problems?"'
+
 MAX_TRANSCRIPT_CHARS = 40_000   # ~10k tokens → fits meeting-qwen's 16k context with room to answer
 
 
@@ -54,6 +66,12 @@ def wants_whole_meeting(question: str) -> bool:
 
 
 # ---------- Helpers ----------
+
+def _is_vague(question: str) -> bool:
+    """A bare 'why?' / 'how' / 'ok' with nothing to search for."""
+    words = question.lower().strip().rstrip("?!. ").split()
+    return len(words) <= 2 and all(w in VAGUE_WORDS for w in words)
+
 
 def _result(question, start, *, found, answer, mode, sources=None, scope_title=None):
     return {
@@ -128,8 +146,20 @@ def ask_whole(question: str, meeting_id: Optional[int], start: float) -> dict:
             if not meetings:
                 return _result(question, start, found=False, mode="whole_meeting",
                                answer="There are no processed meetings yet.")
-            # All meetings: summaries + decisions + tasks only (full transcripts would be too long)
-            material = "\n\n---\n\n".join(meeting_material(session, m, include_transcript=False) for m in meetings)
+            # All meetings: full transcripts newest-first while they fit the budget, else summary/decisions/tasks
+            remaining = config.MEETING_CONTEXT_CHARS
+            with_transcript = set()
+            for m in sorted(meetings, key=lambda m: m.created_at, reverse=True):
+                size = len(segments_to_text(json.loads(m.transcript_json))) if m.transcript_json else 0
+                if 0 < size <= remaining:
+                    with_transcript.add(m.id)
+                    remaining -= size
+            print(f"[answerer] all-meetings: {len(with_transcript)} of {len(meetings)} transcripts included "
+                  f"({config.MEETING_CONTEXT_CHARS - remaining} chars)")
+            material = "\n\n---\n\n".join(
+                meeting_material(session, m, m.id in with_transcript, config.MEETING_CONTEXT_CHARS)
+                for m in meetings
+            )
             scope_title = "All meetings"
 
     answer = _chat(WHOLE_PROMPT, f"{material}\n\nQuestion: {question}")
@@ -205,8 +235,11 @@ def ask(
     # 1. Follow-up → standalone question ("why?" → "Why were there connectivity problems …?")
     standalone = conversation.make_standalone(question, history or [])
 
-    # 2. Answer the standalone question
-    result = _route(standalone, meeting_id, k, mode, start)
+    # 2. Too vague to search → ask for a full question (no search, no AI call)
+    if _is_vague(standalone):
+        result = _result(standalone, start, found=False, mode="search", answer=VAGUE_REPLY)
+    else:
+        result = _route(standalone, meeting_id, k, mode, start)
 
     # 3. Tell the UI what we understood
     result["question"] = question

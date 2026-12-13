@@ -1,0 +1,5 @@
+# Files deliberately changed AFTER the change spec that wrote them (path from repo root).
+# verify.sh skips these in the change-spec comparison; the change itself is checked by its own
+# review/flow verification. One path per line, then " # reason".
+backend/app/services/conversation.py  # 2026-12-12 Ask fixes: case-only rewrite → no "Understood as" (_norm)
+backend/app/services/answerer.py      # 2026-12-12 Ask fixes: prompts, vague check, all-meetings transcripts

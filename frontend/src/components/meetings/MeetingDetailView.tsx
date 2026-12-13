@@ -19,8 +19,12 @@ interface MeetingDetailViewProps {
 }
 
 export function MeetingDetailView({ meetingId, onBack }: MeetingDetailViewProps) {
-  const { meeting, decisions, items, loading, isProcessing, error, updateTask, addTask, reprocess } =
+  const { meeting, decisions, items, loading, isProcessing, error, updateTask, addTask, reprocess, deleting, remove } =
     useMeetingDetail(meetingId)
+
+  async function handleDelete() {
+    if (await remove()) onBack()
+  }
 
   function handleReprocess(retranscribe: boolean) {
     if (meeting?.status === 'done' && !window.confirm(REPROCESS_CONFIRM)) return
@@ -40,7 +44,13 @@ export function MeetingDetailView({ meetingId, onBack }: MeetingDetailViewProps)
         <EmptyState title="Loading meeting…" />
       ) : (
         <>
-          <MeetingDetailHeader meeting={meeting} isProcessing={isProcessing} onReprocess={handleReprocess} />
+          <MeetingDetailHeader
+            meeting={meeting}
+            isProcessing={isProcessing}
+            deleting={deleting}
+            onReprocess={handleReprocess}
+            onDelete={() => void handleDelete()}
+          />
 
           <div className="grid gap-8 lg:grid-cols-3">
             <div className="lg:col-span-2">

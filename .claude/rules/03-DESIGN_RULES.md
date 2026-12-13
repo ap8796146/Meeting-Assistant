@@ -34,7 +34,7 @@ font-medium` (+ `ring-1 ring-inset` for status/priority/op).
 
 | Need | Use |
 |---|---|
-| Button | `Button` — `variant`: `primary` / `secondary` / `ghost` / `danger`; `size`: `sm` / `md` / `lg` |
+| Button | `Button` — `variant`: `primary` / `secondary` / `ghost` / `danger` / `dangerGhost` (red text, for a destructive action that still needs a confirm step); `size`: `sm` / `md` / `lg` |
 | Section box | `Card` (`title`, `description`, always `mb-8`) |
 | Big number | `StatCard` (`label`, `value`, `icon`, `tone`: indigo / amber / emerald / red) |
 | Label → value rows | `InfoList` (`components/model/`) |

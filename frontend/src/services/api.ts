@@ -34,6 +34,9 @@ export const api = {
       { method: 'POST' },
     ),
 
+  deleteMeeting: (id: number) =>
+    request<{ deleted: boolean; meeting_id: number }>(`/meetings/${id}`, { method: 'DELETE' }),
+
   // ---------- Action items ----------
   listActionItems: (filters: ActionItemFilters = {}) =>
     request<ActionItem[]>(`/action-items${toQueryString(filters)}`),

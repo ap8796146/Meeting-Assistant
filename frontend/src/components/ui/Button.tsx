@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react'
 import { cn } from '@/utils/cn'
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'dangerGhost'
 type Size = 'sm' | 'md' | 'lg'
 
 const VARIANT_CLASSES: Record<Variant, string> = {
@@ -9,6 +9,7 @@ const VARIANT_CLASSES: Record<Variant, string> = {
   secondary: 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
   ghost: 'text-slate-600 hover:bg-slate-100',
   danger: 'bg-red-600 text-white hover:bg-red-700',
+  dangerGhost: 'text-red-600 hover:bg-red-50',
 }
 
 const SIZE_CLASSES: Record<Size, string> = {
